@@ -100,5 +100,5 @@ def compute_tm(
 
     weighted = per_alignment * residue_weights
 
-    argmax = (weighted == torch.max(weighted)).nonzero()[0]
-    return per_alignment[tuple(argmax)]
+    argmax = torch.unravel_index(torch.argmax(weighted), weighted.shape)
+    return per_alignment[argmax]

@@ -517,7 +517,8 @@ class EsmFoldTriangleAttention(nn.Module):
         x = self.layer_norm(x)
 
         # [*, I, 1, 1, J]
-        mask_bias = (self.inf * (mask - 1))[..., :, None, None, :]
+        inf = min(self.inf, torch.finfo(x.dtype).max / 2)
+        mask_bias = torch.zeros_like(mask, dtype=x.dtype).masked_fill(~mask.bool(), -inf)[..., :, None, None, :]
 
         # [*, H, I, J]
         triangle_bias = permute_final_dims(self.linear(x), (2, 0, 1))
@@ -1515,7 +1516,8 @@ class EsmFoldInvariantPointAttention(nn.Module):
         pt_att = torch.sum(pt_att, dim=-1) * (-0.5)
         # [*, N_res, N_res]
         square_mask = mask.unsqueeze(-1) * mask.unsqueeze(-2)
-        square_mask = self.config.inf * (square_mask - 1)
+        inf = min(self.config.inf, torch.finfo(a.dtype).max / 2)
+        square_mask = torch.zeros_like(square_mask, dtype=a.dtype).masked_fill(~square_mask.bool(), -inf)
 
         # [*, H, N_res, N_res]
         pt_att = permute_final_dims(pt_att, (2, 0, 1))

@@ -228,6 +228,35 @@ class EsmFoldModelTest(ModelTesterMixin, PipelineTesterMixin, UnittestCompatMixi
         finally:
             self.model_tester.get_config = original
 
+    def test_fp16_padded_forward_is_finite(self):
+        from transformers.models.esm.modeling_esmfold import EsmFoldTriangleAttention
+        from transformers.models.esm.openfold_utils.loss import compute_tm
+
+        config = self.model_tester.get_config()
+        model = EsmForProteinFolding(config=config).eval().to(device=torch_device, dtype=torch.float16)
+        input_ids = ids_tensor([2, self.model_tester.seq_length], self.model_tester.vocab_size).to(torch_device)
+        attention_mask = torch.ones_like(input_ids)
+        attention_mask[0, -2:] = 0
+
+        with torch.no_grad():
+            outputs = model(input_ids=input_ids, attention_mask=attention_mask)
+
+        self.assertTrue(torch.isfinite(outputs.positions).all())
+        self.assertTrue(torch.isfinite(outputs.ptm).all())
+
+        tri_att = EsmFoldTriangleAttention(c_in=16, c_hidden=4, no_heads=4, starting=True, inf=1e9)
+        tri_att = tri_att.eval().to(device=torch_device, dtype=torch.float16)
+        pair_x = torch.randn(1, 5, 5, 16, device=torch_device, dtype=torch.float16)
+        pair_mask = torch.ones(1, 5, 5, device=torch_device, dtype=torch.float16)
+        pair_mask[:, -2:, :] = 0
+        pair_mask[:, :, -2:] = 0
+        with torch.no_grad():
+            pair_out = tri_att(pair_x, mask=pair_mask)
+        self.assertTrue(torch.isfinite(pair_out).all())
+
+        nan_logits = torch.full((5, 5, 64), float("nan"), device=torch_device)
+        self.assertTrue(torch.isnan(compute_tm(nan_logits)))
+
 
 @require_torch
 class EsmModelIntegrationTest(TestCasePlus):
